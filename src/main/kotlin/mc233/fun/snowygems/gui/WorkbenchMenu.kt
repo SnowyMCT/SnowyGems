@@ -73,59 +73,60 @@ object WorkbenchMenu {
 
     /** 找到该菜单中第一个 EQUIP_SLOT 的 rawSlot, 找不到返回 -1 */
     fun findEquipSlot(inv: Inventory, layout: MenuLayout): Int {
-        for (row in layout.rows.indices) {
-            val rowStr = layout.rows[row]
-            for (col in rowStr.indices) {
-                val slot = row * 9 + col
-                if (slot >= inv.size) continue
-                val def = layout.items[rowStr[col]] ?: continue
-                if (def.type.equals("EQUIP_SLOT", true)) return slot
-            }
+        var found = -1
+        forEachSlot(inv, layout) { slot, _, def ->
+            if (found < 0 && def?.type.equals("EQUIP_SLOT", true)) found = slot
         }
-        return -1
+        return found
     }
 
     /** 遍历该菜单所有 GEM_SLOT 的 rawSlot */
-    fun gemSlots(inv: Inventory, layout: MenuLayout): List<Int> {
-        val result = ArrayList<Int>()
-        for (row in layout.rows.indices) {
-            val rowStr = layout.rows[row]
-            for (col in rowStr.indices) {
-                val slot = row * 9 + col
-                if (slot >= inv.size) continue
-                val def = layout.items[rowStr[col]] ?: continue
-                if (def.type.equals("GEM_SLOT", true)) result.add(slot)
-            }
+    fun gemSlots(inv: Inventory, layout: MenuLayout): List<Int> = buildList {
+        forEachSlot(inv, layout) { slot, _, def ->
+            if (def?.type.equals("GEM_SLOT", true)) add(slot)
         }
-        return result
     }
 
-    private fun renderStatic(inv: Inventory, layout: MenuLayout) {
-        var painted = 0
-        var dynamic = 0
-        var undefined = 0
+    /**
+     * 按字符网格遍历实际存在的槽位, [action] 拿到 (rawSlot, 网格字符, 该字符的配置项).
+     * 配置项为 null 表示这个字符在 Items 里没定义 —— 由调用方决定是算疏漏还是跳过.
+     * 网格字符 → rawSlot 的换算只在这里算一次, 免得每个遍历者各写一遍 row * 9 + col.
+     */
+    private inline fun forEachSlot(
+        inv: Inventory,
+        layout: MenuLayout,
+        action: (slot: Int, char: Char, def: MenuItemDef?) -> Unit
+    ) {
         for (row in layout.rows.indices) {
             val rowStr = layout.rows[row]
             for (col in rowStr.indices) {
                 val slot = row * 9 + col
                 if (slot >= inv.size) continue
                 val c = rowStr[col]
-                val def = layout.items[c]
-                if (def == null) {
-                    // 只有非空白字符却没有对应 Items 定义时才算配置疏漏
-                    if (!c.isWhitespace()) {
-                        undefined++
-                        DebugUtil.log("Workbench", "  槽位 $slot 的字符 '$c' 在 Items 中没有定义, 留空")
-                    }
-                    continue
-                }
-                if (isSlotDynamic(def)) {
-                    dynamic++
-                    continue
-                }
-                inv.setItem(slot, buildStaticIcon(def))
-                painted++
+                action(slot, c, layout.items[c])
             }
+        }
+    }
+
+    private fun renderStatic(inv: Inventory, layout: MenuLayout) {
+        var painted = 0
+        var dynamic = 0
+        var undefined = 0
+        forEachSlot(inv, layout) { slot, c, def ->
+            if (def == null) {
+                // 只有非空白字符却没有对应 Items 定义时才算配置疏漏
+                if (!c.isWhitespace()) {
+                    undefined++
+                    DebugUtil.log("Workbench", "  槽位 $slot 的字符 '$c' 在 Items 中没有定义, 留空")
+                }
+                return@forEachSlot
+            }
+            if (isSlotDynamic(def)) {
+                dynamic++
+                return@forEachSlot
+            }
+            inv.setItem(slot, buildStaticIcon(def))
+            painted++
         }
         DebugUtil.log("Workbench", "  渲染完成: 静态图标 $painted 个, 活动槽位 $dynamic 个, 未定义字符 $undefined 个")
     }

@@ -196,8 +196,11 @@ object GemGui {
         }
     }
 
-    /** 翻页按钮外观统一走语言文件, 有页则箭头, 无页则屏障 */
-    private fun pageIcon(has: Boolean, next: Boolean) =
+    /**
+     * 列表界面的翻页按钮外观: 有页则箭头, 无页则屏障, 文案全部走语言文件.
+     * 符文锻造界面([RuneForgeGui])也直接用它, 保证两个列表的翻页按钮长得一样.
+     */
+    internal fun pageIcon(has: Boolean, next: Boolean): ItemStack =
         if (has) buildItem(XMaterial.ARROW) {
             name = Lang.get(if (next) "common.next-page" else "common.prev-page")
         } else buildItem(XMaterial.BARRIER) {

@@ -31,7 +31,7 @@ taboolib {
             name("www.snowymc.top")
         }
     }
-    version { taboolib = "6.3.0-75b18a2" }
+    version { taboolib = "6.3.0-4bf7820" }
 }
 
 repositories {
@@ -40,8 +40,6 @@ repositories {
 }
 
 dependencies {
-//    compileOnly("ink.ptms.core:v12107:12107:mapped")
-//    compileOnly("ink.ptms.core:v12107:12107:universal")
     compileOnly("ink.ptms.core:v260100:260100-minimize")
     compileOnly("ink.ptms.core:v260100:260100")
     compileOnly(kotlin("stdlib"))
