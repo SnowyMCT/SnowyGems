@@ -22,64 +22,27 @@ object SkillLineParser {
     /** @Self / @Location 目标标记 */
     private val targetRegex = Regex("""@(\w+)""")
 
+    /**
+     * 解析一行技能: 拆头和参数表都复用 [RewardTokenParser](与奖励行是同一份实现),
+     * 这里只负责取 ~触发 与 @目标.
+     *
+     * 参数表用 strictQuotes = false, 因为技能行历来把引号当普通字符: 现有配置里
+     * `message{m="&8[技能提示]..."}` 的值本来就带引号, 换成 true 会改变玩家看到的消息.
+     */
     fun parse(raw: String): SkillLine {
-        val s = raw.trim()
-        val braceStart = s.indexOf('{')
-        val name: String
-        var argsStr = ""
-        var remainder = ""
-        if (braceStart < 0) {
-            val sp = s.indexOfFirst { it.isWhitespace() }
-            if (sp < 0) name = s else { name = s.substring(0, sp); remainder = s.substring(sp) }
-        } else {
-            name = s.substring(0, braceStart).trim()
-            val close = RewardTokenParser.findMatchingBrace(s, braceStart)
-            if (close < 0) argsStr = s.substring(braceStart + 1)
-            else { argsStr = s.substring(braceStart + 1, close); remainder = s.substring(close + 1) }
-        }
-        val triggers = triggerRegex.findAll(remainder).map { it.groupValues[1] }.toSet()
-        val targetMatch = targetRegex.find(remainder)
-        val target = targetMatch?.groupValues?.get(1) ?: "Self"
-        val args = LinkedHashMap<String, String>()
-        for (tok in splitTopLevel(argsStr)) {
-            val t = tok.trim()
-            if (t.isEmpty()) continue
-            val eq = indexOfTopLevelEquals(t)
-            if (eq < 0) args[t] = t else args[t.substring(0, eq).trim()] = t.substring(eq + 1).trim()
-        }
-        return SkillLine(name.trim(), args, triggers, target, targetMatch != null)
+        val (name, argsText, tail) = RewardTokenParser.splitHead(raw)
+        val targetMatch = targetRegex.find(tail)
+        return SkillLine(
+            name = name,
+            args = RewardTokenParser.parseArgs(argsText, strictQuotes = false),
+            triggers = triggerRegex.findAll(tail).map { it.groupValues[1] }.toSet(),
+            target = targetMatch?.groupValues?.get(1) ?: "Self",
+            explicitTarget = targetMatch != null
+        )
     }
 
     /** 触发标记是否命中(支持 onHit:MATERIAL 精确匹配, 以及不带材质的通用 onHit) */
     fun SkillLine.hasTrigger(trigger: String): Boolean = triggers.contains(trigger)
-
-    private fun splitTopLevel(s: String): List<String> {
-        val out = ArrayList<String>()
-        var depth = 0
-        val cur = StringBuilder()
-        for (c in s) {
-            when (c) {
-                '{' -> { depth++; cur.append(c) }
-                '}' -> { depth--; cur.append(c) }
-                ';' -> if (depth == 0) { out.add(cur.toString()); cur.clear() } else cur.append(c)
-                else -> cur.append(c)
-            }
-        }
-        if (cur.isNotEmpty()) out.add(cur.toString())
-        return out
-    }
-
-    private fun indexOfTopLevelEquals(s: String): Int {
-        var depth = 0
-        for (i in s.indices) {
-            when (s[i]) {
-                '{' -> depth++
-                '}' -> depth--
-                '=' -> if (depth == 0) return i
-            }
-        }
-        return -1
-    }
 }
 
 /** 解析形如 $LORE:标签?默认值$ 的动态数值引用, 从物品 lore 中读取当前数值 */

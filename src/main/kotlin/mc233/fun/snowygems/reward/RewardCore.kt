@@ -68,41 +68,70 @@ object RewardTokenParser {
     /** 行尾 $onSuccess / $onRemove / $ignorable 等标记; 预编译避免每次解析都重新编译正则 */
     private val flagRegex = Regex("""\${'$'}([A-Za-z]+)""")
 
+    /** 解析一行奖励: 去掉整行包裹的引号后, 交给共用的拆头与参数表逻辑 */
     fun parseLine(raw: String): ParsedReward {
         var s = raw.trim()
-        // 去除整行包裹的引号 "xxx"
         if (s.length >= 2 && s.startsWith("\"") && s.endsWith("\"")) {
             s = s.substring(1, s.length - 1)
         }
-        val braceStart = s.indexOf('{')
-        val name: String
-        var argsStr = ""
-        var remainder = ""
-        if (braceStart < 0) {
-            // 没有花括号, 可能是 "Unbreakable" 或 "Unbreakable $onSuccess"
-            val spaceIdx = s.indexOfFirst { it.isWhitespace() }
-            if (spaceIdx < 0) {
-                name = s
-            } else {
-                name = s.substring(0, spaceIdx)
-                remainder = s.substring(spaceIdx)
-            }
-        } else {
-            name = s.substring(0, braceStart).trim()
-            val closeIdx = findMatchingBrace(s, braceStart)
-            if (closeIdx < 0) {
-                argsStr = s.substring(braceStart + 1)
-            } else {
-                argsStr = s.substring(braceStart + 1, closeIdx)
-                remainder = s.substring(closeIdx + 1)
-            }
-        }
-        val flags = flagRegex.findAll(remainder).map { it.groupValues[1] }.toSet()
-        val args = parseArgs(argsStr)
-        return ParsedReward(FunctionCall(name.trim(), args), flags)
+        val (name, argsText, tail) = splitHead(s)
+        val flags = flagRegex.findAll(tail).map { it.groupValues[1] }.toSet()
+        return ParsedReward(FunctionCall(name, parseArgs(argsText)), flags)
     }
 
-    /** 找到与 openIndex 处 '{' 匹配的 '}' 下标, 找不到返回 -1 */
+    /**
+     * 把 `名字{参数} 尾巴` 拆成三段: (名字, 花括号内的参数串, 尾巴).
+     *
+     * 规则: 没有花括号时按第一个空白拆成 (名字, "", 尾巴); 花括号不闭合时剩余部分整体当参数串,
+     * 不抛异常. 奖励行和技能行都走这里, 免得两份解析对同一行给出不同切分.
+     */
+    fun splitHead(raw: String): Triple<String, String, String> {
+        val s = raw.trim()
+        val braceStart = s.indexOf('{')
+        if (braceStart < 0) {
+            val spaceIdx = s.indexOfFirst { it.isWhitespace() }
+            return if (spaceIdx < 0) Triple(s, "", "")
+            else Triple(s.substring(0, spaceIdx), "", s.substring(spaceIdx))
+        }
+        val name = s.substring(0, braceStart).trim()
+        val closeIdx = findMatchingBrace(s, braceStart)
+        return if (closeIdx < 0) Triple(name, s.substring(braceStart + 1), "")
+        else Triple(name, s.substring(braceStart + 1, closeIdx), s.substring(closeIdx + 1))
+    }
+
+    /**
+     * 解析 `k=v;k2=v2`: 分号只在顶层(不在 {} 内)生效; 没有 '=' 的裸参数(如 ItemFlag{HIDE_ENCHANTS})
+     * 用参数名本身当 key 与 value.
+     *
+     * [strictQuotes] 是两类配置的历史差异, 改动前先看调用方:
+     *  - true (奖励行): 引号内不切分, 值两侧成对的引号会被去掉;
+     *  - false(技能行): 引号当普通字符 —— 现有技能配置里 `message{m="&8[...]"}` 的值本来就带引号,
+     *    改成 true 会让玩家看到一对多余的引号.
+     */
+    fun parseArgs(argsText: String, strictQuotes: Boolean = true): LinkedHashMap<String, String> {
+        val result = LinkedHashMap<String, String>()
+        if (argsText.isBlank()) return result
+        for (token in splitTopLevel(argsText, ';', strictQuotes)) {
+            val t = token.trim()
+            if (t.isEmpty()) continue
+            val eqIdx = indexOfTopLevelEquals(t, strictQuotes)
+            if (eqIdx < 0) {
+                result[t] = t
+                continue
+            }
+            val key = t.substring(0, eqIdx).trim()
+            result[key] = t.substring(eqIdx + 1).trim().let {
+                if (strictQuotes && it.length >= 2 && it.startsWith("\"") && it.endsWith("\"")) {
+                    it.substring(1, it.length - 1)
+                } else {
+                    it
+                }
+            }
+        }
+        return result
+    }
+
+    /** 找到与 openIndex 处 '{' 匹配的 '}' 下标, 找不到返回 -1; 引号内的括号不计配对 */
     fun findMatchingBrace(s: String, openIndex: Int): Int {
         if (openIndex !in s.indices || s[openIndex] != '{') return -1
         var depth = 0
@@ -133,37 +162,15 @@ object RewardTokenParser {
         return -1
     }
 
-    private fun parseArgs(argsStr: String): LinkedHashMap<String, String> {
-        val result = LinkedHashMap<String, String>()
-        if (argsStr.isBlank()) return result
-        val tokens = splitTopLevel(argsStr, ';')
-        for (token in tokens) {
-            val t = token.trim()
-            if (t.isEmpty()) continue
-            val eqIdx = indexOfTopLevelEquals(t)
-            if (eqIdx < 0) {
-                // 没有 '=' 的裸参数(如 ItemFlag{HIDE_ENCHANTS}), 用参数名本身当 key/value
-                result[t] = t
-            } else {
-                val k = t.substring(0, eqIdx).trim()
-                var v = t.substring(eqIdx + 1).trim()
-                if (v.length >= 2 && v.startsWith("\"") && v.endsWith("\"")) {
-                    v = v.substring(1, v.length - 1)
-                }
-                result[k] = v
-            }
-        }
-        return result
-    }
-
-    private fun splitTopLevel(s: String, delim: Char): List<String> {
+    /** 按顶层分隔符切分; [strictQuotes] 时引号内的分隔符不切 */
+    private fun splitTopLevel(s: String, delim: Char, strictQuotes: Boolean): List<String> {
         val out = ArrayList<String>()
         var depth = 0
         var inQuote = false
         val cur = StringBuilder()
         for (c in s) {
             when {
-                c == '"' -> { inQuote = !inQuote; cur.append(c) }
+                strictQuotes && c == '"' -> { inQuote = !inQuote; cur.append(c) }
                 c == '{' && !inQuote -> { depth++; cur.append(c) }
                 c == '}' && !inQuote -> { depth--; cur.append(c) }
                 c == delim && depth == 0 && !inQuote -> { out.add(cur.toString()); cur.clear() }
@@ -174,13 +181,14 @@ object RewardTokenParser {
         return out
     }
 
-    private fun indexOfTopLevelEquals(s: String): Int {
+    /** 顶层(花括号外, [strictQuotes] 时也不在引号内) '=' 的下标, 没有返回 -1 */
+    private fun indexOfTopLevelEquals(s: String, strictQuotes: Boolean): Int {
         var depth = 0
         var inQuote = false
         for (i in s.indices) {
             val c = s[i]
             when {
-                c == '"' -> inQuote = !inQuote
+                strictQuotes && c == '"' -> inQuote = !inQuote
                 c == '{' && !inQuote -> depth++
                 c == '}' && !inQuote -> depth--
                 c == '=' && depth == 0 && !inQuote -> return i

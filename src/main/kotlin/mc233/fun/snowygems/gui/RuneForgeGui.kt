@@ -37,8 +37,8 @@ object RuneForgeGui {
                     later(player, event.clickEvent().view.topInventory, generation) { confirm(player, recipe, generation) }
                 }
             }
-            setPreviousPage(48) { _, has -> pageIcon(has, false) }
-            setNextPage(50) { _, has -> pageIcon(has, true) }
+            setPreviousPage(48) { _, has -> GemGui.pageIcon(has, false) }
+            setNextPage(50) { _, has -> GemGui.pageIcon(has, true) }
             set(49, buildItem(XMaterial.BOOK) { name = Lang.get("rune.refresh") }) {
                 later(player, clickEvent().view.topInventory, generation) { open(player) }
             }
@@ -111,8 +111,4 @@ object RuneForgeGui {
         }
     }
 
-    private fun pageIcon(has: Boolean, next: Boolean): ItemStack = buildItem(if (has) XMaterial.ARROW else XMaterial.BARRIER) {
-        name = Lang.get(if (next) { if (has) "common.next-page" else "common.next-page-none" }
-            else { if (has) "common.prev-page" else "common.prev-page-none" })
-    }
 }
