@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * 行为(全部可在 config.yml 的 UpdateChecker 一节里配置):
  *   1. 服务器完全启动后(Done 之后)由 [mc233.fun.snowygems.Bootstrap.onActive] 静默触发一次 [runStartupCheck]
- *      —— 异步拉取远端 version.txt / ann.txt, 不阻塞主线程; 结果打印到控制台("后台提示")
+ *      —— 异步拉取远端 version.txt / ann.txt(Gitee Raw, 国内可直连), 不阻塞主线程; 结果打印到控制台("后台提示")
  *   2. 拥有管理员权限的玩家上线时, 由 [UpdateJoinListener] 调用 [notifyOnJoin]:
  *      - 版本提示直接用上次拉到的缓存, 不额外联网
  *      - 公告按 [announceThrottleMinutes](config.yml 的 AnnouncementThrottleMinutes, 单位分钟)节流:
@@ -31,7 +31,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *        请求成功但远端 ann.txt 为空发 update-announce-empty 的文案, 两种都不静默
  *
  * 网络: 用 JDK 自带的 HttpURLConnection, 自动遵循 JVM 系统代理(-Dhttp.proxyHost 等),
- * 插件本身不写死任何代理地址 —— 内网/需要代理访问 GitHub 的服主自行在启动参数里配置
+ * 插件本身不写死任何代理地址。Gitee Raw 会 302 跳转到 raw.giteeusercontent.com,
+ * instanceFollowRedirects = true 会自动跟过去(同为 https, 跨域名可跟)
  */
 object UpdateChecker {
 
@@ -43,8 +44,9 @@ object UpdateChecker {
     private var announceEnabled = true
     private var adminPermission = "snowygems.admin"
     private var notifyAdminOnJoin = true
-    private var versionUrl = "https://raw.githubusercontent.com/SnowyMCT/SnowyGems-VersionCheck/refs/heads/main/version.txt"
-    private var announcementUrl = "https://raw.githubusercontent.com/SnowyMCT/SnowyGems-VersionCheck/main/ann.txt"
+    /** 版本号 / 公告文本的固定地址(内置于代码, 不在 config.yml 暴露) */
+    private const val VERSION_URL = "https://gitee.com/monostar/SnowyGems-VersionCheck/raw/main/version.txt"
+    private const val ANNOUNCEMENT_URL = "https://gitee.com/monostar/SnowyGems-VersionCheck/raw/main/ann.txt"
     private var timeoutSeconds = 8
     /** 管理员上线拉公告的节流: 距上次拉取不足该分钟数就不重新联网, 0 = 不节流 */
     private var announceThrottleMinutes = 5L
@@ -72,8 +74,6 @@ object UpdateChecker {
         announceEnabled = conf.getBoolean("UpdateChecker.Announcement", true)
         adminPermission = conf.getString("UpdateChecker.AdminPermission", "snowygems.admin") ?: "snowygems.admin"
         notifyAdminOnJoin = conf.getBoolean("UpdateChecker.NotifyAdminOnJoin", true)
-        versionUrl = conf.getString("UpdateChecker.VersionUrl", versionUrl) ?: versionUrl
-        announcementUrl = conf.getString("UpdateChecker.AnnouncementUrl", announcementUrl) ?: announcementUrl
         timeoutSeconds = conf.getInt("UpdateChecker.Timeout", 8).coerceIn(1, 60)
         announceThrottleMinutes = conf.getInt("UpdateChecker.AnnouncementThrottleMinutes", 5).toLong().coerceAtLeast(0L)
         DebugUtil.log("Update", "配置就绪: 更新检测=$updateEnabled 公告=$announceEnabled 权限=$adminPermission 上线提示=$notifyAdminOnJoin 公告节流=${announceThrottleMinutes}分钟")
@@ -112,7 +112,7 @@ object UpdateChecker {
     }
 
     private fun fetchVersion() {
-        val body = httpGet(versionUrl) ?: run {
+        val body = httpGet(VERSION_URL) ?: run {
             DebugUtil.log("Update", "version.txt 拉取失败(网络不可达或超时), 本次跳过更新检测")
             return
         }
@@ -142,7 +142,7 @@ object UpdateChecker {
      * 失败时保留上一次的公告内容: 网络抖一下不该把已有公告当成"空的"
      */
     private fun fetchAnnouncement() {
-        val body = httpGet(announcementUrl)
+        val body = httpGet(ANNOUNCEMENT_URL)
         lastAnnounceAttemptAt = System.currentTimeMillis()
         if (body == null) {
             lastAnnounceResult = AnnounceResult.FAILED

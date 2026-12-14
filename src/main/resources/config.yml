@@ -86,9 +86,6 @@ UpdateChecker:
   # 管理员上线拉取公告的节流时间, 单位: min
   #   填 0 = 不节流(每个管理员上线都重新拉一次)
   AnnouncementThrottleMinutes: 5
-  # 请不要修改下面的两个链接
-  VersionUrl: "https://raw.githubusercontent.com/SnowyMCT/SnowyGems-VersionCheck/main/version.txt"
-  AnnouncementUrl: "https://raw.githubusercontent.com/SnowyMCT/SnowyGems-VersionCheck/main/ann.txt"
   # 单次联网的超时时间, 单位: s（如果你不知道这是什么，请不要修改）
   Timeout: 5
 
