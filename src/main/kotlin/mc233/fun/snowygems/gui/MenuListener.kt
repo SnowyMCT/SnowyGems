@@ -56,8 +56,7 @@ object MenuListener {
 
         val target = e.currentItem
         if (def.type.equals("EQUIP_SLOT", true) && !isEmpty(target)) {
-            if (e.click == ClickType.SHIFT_RIGHT && isEmpty(e.cursor) &&
-                holder.slots.values.none { it.type.equals("CONFIRM_EMBED", true) }) {
+            if (e.click == ClickType.SHIFT_RIGHT && isEmpty(e.cursor) && !hasConfirmButton(holder)) {
                 applyGemSlots(player, holder)
                 return
             }
@@ -68,8 +67,9 @@ object MenuListener {
                 return
             }
             // 兼容旧菜单和没有明显确认按钮的布局：右键已有装备视为确认镶嵌。
+            // 菜单里配了 CONFIRM_EMBED 按钮时必须由按钮确认, 否则玩家右键装备槽就会立刻批量消耗符文。
             // 左键仍然只取回装备，关闭菜单也只返还输入，不会意外消耗符文。
-            if (e.click == ClickType.RIGHT && !isEmpty(target) &&
+            if (e.click == ClickType.RIGHT && !isEmpty(target) && !hasConfirmButton(holder) &&
                 WorkbenchMenu.gemSlots(holder.inv, holder.layout).any { !isEmpty(holder.inv.getItem(it)) }) {
                 applyGemSlots(player, holder)
                 return
@@ -254,6 +254,9 @@ object MenuListener {
             finishOperation(player, holder)
         }
     }
+
+    private fun hasConfirmButton(holder: MenuHolder): Boolean =
+        holder.slots.values.any { it.type.equals("CONFIRM_EMBED", true) }
 
     private fun useButton(player: Player, holder: MenuHolder, gemId: String?) {
         DebugUtil.log("Menu", "${player.name} 点击 ${holder.menuName} 的 USE_GEM 按钮 gem=$gemId")

@@ -68,7 +68,9 @@ object BuffEngine {
                 )
                 if (SkillRuntime.cast(player, def) {
                     val budget = SkillBudget()
-                    timerLines.count { SkillExecutor.execute(player, item, it, trigger = "onTimer", budget = budget) } > 0
+                    timerLines.count {
+                        SkillExecutor.execute(player, item, it, trigger = "onTimer", budget = budget, sourceSlot = slot)
+                    } > 0
                 }) applied.add(def.id)
             }
         }

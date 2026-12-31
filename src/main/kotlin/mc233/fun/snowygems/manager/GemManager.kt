@@ -561,5 +561,4 @@ object GemManager {
         }
         return null
     }
-
 }

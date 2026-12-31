@@ -52,8 +52,11 @@ object SkillExecutor {
         victim: LivingEntity? = null,
         hitLocation: Location? = null,
         trigger: String = "",
-        budget: SkillBudget = SkillBudget()
-    ): Boolean = dispatch(SkillContext(player, item, line, trigger, victim, hitLocation, budget))
+        budget: SkillBudget = SkillBudget(),
+        sourceSlot: String? = "mainhand"
+    ): Boolean = dispatch(
+        SkillContext(player, item, line, trigger, victim, hitLocation, budget, sourceSlot = sourceSlot)
+    )
 
     /**
      * 执行一个嵌套函数字符串(如 `Chat{m=...}`), 复用调用方的上下文.

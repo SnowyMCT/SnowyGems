@@ -199,7 +199,34 @@ object ItemFunctions {
         }
         if (!notified) Lang.send(ctx.player, "skill.switch", "mode" to next)
         ctx.log("目标形态 $next 的 RewardSwitch 执行了 $applied/${switches.size} 条")
-        ctx.player.inventory.setItemInMainHand(item)
+        if (!writeBack(ctx, item)) {
+            ctx.log("来源槽位(${ctx.sourceSlot ?: "发射物快照"})无法写回, 本次形态切换只改到临时副本")
+        }
+        return true
+    }
+
+    private fun writeBack(ctx: SkillContext, item: ItemStack): Boolean {
+        val slot = ctx.sourceSlot ?: return false
+        val inv = ctx.player.inventory
+        val current: ItemStack? = when (slot) {
+            "mainhand" -> inv.itemInMainHand
+            "offhand" -> inv.itemInOffHand
+            "head" -> inv.helmet
+            "chest" -> inv.chestplate
+            "legs" -> inv.leggings
+            "feet" -> inv.boots
+            else -> return false
+        }
+        if (current?.type != item.type) return false
+        when (slot) {
+            "mainhand" -> inv.setItemInMainHand(item)
+            "offhand" -> inv.setItemInOffHand(item)
+            "head" -> inv.helmet = item
+            "chest" -> inv.chestplate = item
+            "legs" -> inv.leggings = item
+            "feet" -> inv.boots = item
+            else -> return false
+        }
         return true
     }
 

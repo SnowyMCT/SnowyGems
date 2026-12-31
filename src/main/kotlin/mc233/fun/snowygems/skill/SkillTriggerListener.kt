@@ -161,7 +161,7 @@ object SkillTriggerListener {
         DebugUtil.log("Skill", "${shooter.name} 的 $typeName 命中, 手持=${item.type}")
         val extra = if (typeName == "TRIDENT") listOf("onHit", "onTridentHit") else listOf("onHit")
         runMatchingSkills(shooter, item, "onHit:$typeName", victim = e.hitEntity as? LivingEntity,
-            hitLocation = hitLoc, extraTriggers = extra)
+            hitLocation = hitLoc, extraTriggers = extra, writable = false)
 
     }
 
@@ -204,8 +204,11 @@ object SkillTriggerListener {
         victim: LivingEntity? = null,
         hitLocation: org.bukkit.Location? = null,
         extraTriggers: List<String> = emptyList(),
-        sourceSlot: String = "mainhand"
+        sourceSlot: String = "mainhand",
+        writable: Boolean = true
     ) {
+        // 发射物命中时手里的是射出瞬间取下的快照, 不能拿它覆盖玩家当前槽位
+        val writeBackSlot = if (writable) sourceSlot else null
         val lore = mc233.`fun`.snowygems.util.SkillLore.read(item)
         val strippedLore = lore.map { ColorUtil.stripColor(it).trim() }
         var matched = 0
@@ -231,7 +234,7 @@ object SkillTriggerListener {
             SkillRuntime.cast(player, def) {
                 val budget = SkillBudget()
                 relevant.count { line ->
-                    SkillExecutor.execute(player, item, line, victim, hitLocation, trigger, budget)
+                    SkillExecutor.execute(player, item, line, victim, hitLocation, trigger, budget, sourceSlot = writeBackSlot)
                 } > 0
             }
         }

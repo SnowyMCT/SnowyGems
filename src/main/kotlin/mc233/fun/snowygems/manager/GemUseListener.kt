@@ -21,6 +21,8 @@ object GemUseListener {
 
     @SubscribeEvent
     fun onInteract(e: PlayerInteractEvent) {
+        // 得考虑其他插件已取消的事件
+        if (e.isCancelled) return
         if (e.hand != EquipmentSlot.HAND) return
         if (e.action != Action.RIGHT_CLICK_AIR && e.action != Action.RIGHT_CLICK_BLOCK) return
         if (e.clickedBlock?.location?.let { MarkBlockManager.isBlockMarked(it) } == true) return
