@@ -22,6 +22,7 @@ object GemProtectListener {
     /** 禁止把宝石当方块放置(头颅/告示牌等任何材质都一样拦) */
     @SubscribeEvent
     fun onPlace(e: BlockPlaceEvent) {
+        if (e.isCancelled) return
         val gemId = ItemFactory.getGemId(e.itemInHand) ?: return
         e.isCancelled = true
         DebugUtil.log("Protect", "阻止 ${e.player.name} 把宝石 $gemId (${e.itemInHand.type}) 放置为方块")
@@ -31,6 +32,7 @@ object GemProtectListener {
     /** 禁止把宝石塞进展示框(展示框内的物品不保留自定义 NBT, 会导致宝石失效) */
     @SubscribeEvent
     fun onPutInItemFrame(e: PlayerInteractEntityEvent) {
+        if (e.isCancelled) return
         val frame = e.rightClicked as? ItemFrame ?: return
         // 框里已经有东西时, 右键是旋转而不是放入, 不用拦
         if (!frame.item.type.isAir) return
@@ -46,6 +48,7 @@ object GemProtectListener {
     /** 禁止食用宝石 */
     @SubscribeEvent
     fun onConsume(e: PlayerItemConsumeEvent) {
+        if (e.isCancelled) return
         val item = e.item ?: return
         val gemId = ItemFactory.getGemId(item) ?: return
         val cfg = GemRegistry.get(gemId)
@@ -58,6 +61,7 @@ object GemProtectListener {
     /** 禁止拿着末影之眼右键*/
     @SubscribeEvent
     fun onInteract(e: PlayerInteractEvent) {
+        if (e.isCancelled) return
         if (e.action != org.bukkit.event.block.Action.RIGHT_CLICK_AIR &&
             e.action != org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK
         ) {
@@ -99,6 +103,7 @@ object GemProtectListener {
      */
     @SubscribeEvent
     fun onCraft(e: CraftItemEvent) {
+        if (e.isCancelled) return
         // 检查合成结果是否是宝石
         val result = e.recipe?.result ?: return
 

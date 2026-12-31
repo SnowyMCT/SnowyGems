@@ -26,10 +26,6 @@ import taboolib.common.platform.command.mainCommand
 import taboolib.common.platform.command.subCommand
 import taboolib.expansion.createHelper
 
-/**
- * 指令
- */
-
 @CommandHeader(name = "sgem", permission = "snowygems.command")
 object GemCommand {
 
@@ -58,7 +54,7 @@ object GemCommand {
 
     @CommandBody(permission = Permissions.HISTORY)
     val history = subCommand {
-        // 漏掉玩家名时给一条可点击的用法提示, 而不是只让命令框架报错
+        // 漏掉玩家名时给一条可点击的用法提示
         execute<CommandSender> { sender, _, _ ->
             DebugUtil.log("Command", "${sender.name} 执行 /sgem history 但缺少玩家名, 已提示用法")
             ChatHint.sendHistoryUsage(sender)
@@ -81,7 +77,7 @@ object GemCommand {
         }
     }
 
-    //标记
+    // 标记方块
     @CommandBody(permission = Permissions.MARK)
     val mark = subCommand {
         dynamic("type") {

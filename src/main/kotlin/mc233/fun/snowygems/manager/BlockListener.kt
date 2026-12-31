@@ -1,9 +1,15 @@
 package mc233.`fun`.snowygems.manager
 
+import mc233.`fun`.snowygems.util.DebugUtil
 import mc233.`fun`.snowygems.util.Lang
 import org.bukkit.Bukkit
+import org.bukkit.block.Block
 import org.bukkit.event.block.Action
 import org.bukkit.event.block.BlockBreakEvent
+import org.bukkit.event.block.BlockExplodeEvent
+import org.bukkit.event.block.BlockPistonExtendEvent
+import org.bukkit.event.block.BlockPistonRetractEvent
+import org.bukkit.event.entity.EntityExplodeEvent
 import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.inventory.EquipmentSlot
 import taboolib.common.platform.event.SubscribeEvent
@@ -75,5 +81,45 @@ object BlockListener {
             0.5f,
             1.0f
         )
+    }
+
+    // 爆炸过后的方块清除标记
+    @SubscribeEvent(priority = EventPriority.MONITOR)
+    fun onBlockExplode(event: BlockExplodeEvent) {
+        if (event.isCancelled) return
+        clearMarks(event.blockList())
+    }
+
+    @SubscribeEvent(priority = EventPriority.MONITOR)
+    fun onEntityExplode(event: EntityExplodeEvent) {
+        if (event.isCancelled) return
+        clearMarks(event.blockList())
+    }
+
+    // 活塞移动标记方块，清除标记
+    @SubscribeEvent(priority = EventPriority.MONITOR)
+    fun onPistonExtend(event: BlockPistonExtendEvent) {
+        if (event.isCancelled) return
+        clearMarks(event.blocks)
+    }
+
+    @SubscribeEvent(priority = EventPriority.MONITOR)
+    fun onPistonRetract(event: BlockPistonRetractEvent) {
+        if (event.isCancelled) return
+        clearMarks(event.blocks)
+    }
+
+    // 方块被爆炸/活塞破坏或移动时清除标记
+    // 他妈的这些事件竟然不是 BlockBreakEvent ?
+    private fun clearMarks(blocks: Collection<Block>) {
+        for (block in blocks) {
+            val location = block.location
+            if (!MarkBlockManager.isBlockMarked(location)) continue
+            MarkBlockManager.removeMarkedBlock(location)
+            DebugUtil.log(
+                "Mark",
+                "方块 ${block.type} @ ${location.world?.name}:${location.blockX},${location.blockY},${location.blockZ} 被破坏/移动, 已清除标记"
+            )
+        }
     }
 }

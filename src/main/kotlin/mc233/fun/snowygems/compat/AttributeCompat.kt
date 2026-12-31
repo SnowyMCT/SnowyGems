@@ -307,28 +307,66 @@ object AttributeCompat {
     private const val DEFAULTS_KEPT_KEY = "SnowyGemsDefaultsKept"
 
     /**
-     * 取某材质在指定槽位的默认属性修饰符.
+     * 取某材质自带的默认属性修饰符.
      * 走 Paper 的 `Material.getDefaultAttributeModifiers(EquipmentSlot)`, 用反射调用以兼容不同版本:
      *   - 1.21.x Paper 有此方法, 返回 Multimap<Attribute, AttributeModifier>
      *   - 若方法不存在(极旧版本), 返回空表, 上层按"无默认属性"处理
+     *
+     * 1.20.5+ 的默认属性按 [EquipmentSlotGroup] 记录(护甲材质的组是 ARMOR),
+     * `getDefaultAttributeModifiers(EquipmentSlot)` 只返回"该组匹配这个槽位"的条目 ——
+     * 用 HAND 去查胸甲永远得到空表, 于是 [preserveDefaultsIfNeeded] 会误判"无默认属性",
+     * 只打标记不固化, 随后写入本插件的显式修饰符就把原生护甲/韧性整体顶掉且无法还原.
+     * 因此这里覆盖全部六个装备槽位查询并去重, 与配置的 slotName 只决定查询顺序.
      */
     @Suppress("UNCHECKED_CAST")
     private fun defaultModifiersOf(item: org.bukkit.inventory.ItemStack, slotName: String): List<Pair<Attribute, AttributeModifier>> {
         return runCatching {
-            val slot = slotOf(slotName)
             val method = org.bukkit.Material::class.java.getMethod("getDefaultAttributeModifiers", EquipmentSlot::class.java)
-            val multimap = method.invoke(item.type, slot)
-            // Multimap.entries() -> Collection<Map.Entry<Attribute, AttributeModifier>>
-            val entries = multimap.javaClass.getMethod("entries").invoke(multimap) as Collection<*>
-            entries.mapNotNull { e ->
-                val entry = e as? Map.Entry<*, *> ?: return@mapNotNull null
-                val attr = entry.key as? Attribute ?: return@mapNotNull null
-                val mod = entry.value as? AttributeModifier ?: return@mapNotNull null
-                attr to mod
+            val out = ArrayList<Pair<Attribute, AttributeModifier>>()
+            val seen = HashSet<String>()
+            for (slot in querySlots(slotName)) {
+                val multimap = method.invoke(item.type, slot) ?: continue
+                // Multimap.entries() -> Collection<Map.Entry<Attribute, AttributeModifier>>
+                val entries = multimap.javaClass.getMethod("entries").invoke(multimap) as? Collection<*> ?: continue
+                for (e in entries) {
+                    val entry = e as? Map.Entry<*, *> ?: continue
+                    val attr = entry.key as? Attribute ?: continue
+                    val mod = entry.value as? AttributeModifier ?: continue
+                    // 同一个槽位组(如 ARMOR)会在多个槽位的查询里各返回一次, 按身份+数值+槽位组去重
+                    if (seen.add(dedupeKey(attr, mod))) out.add(attr to mod)
+                }
             }
+            out
         }.getOrElse {
             DebugUtil.log("Compat", "获取 ${item.type} 默认属性失败(可能是旧版本无此 API): ${it.message}")
             emptyList()
         }
+    }
+
+    /** 默认属性查询顺序: 先试配置槽位语义对应的实体槽位, 再补齐其余槽位(测试可见) */
+    internal fun querySlots(slotName: String): List<EquipmentSlot> {
+        val preferred = when (slotName.trim().lowercase()) {
+            "head", "helmet" -> listOf(EquipmentSlot.HEAD)
+            "chest", "chestplate" -> listOf(EquipmentSlot.CHEST)
+            "legs", "leggings" -> listOf(EquipmentSlot.LEGS)
+            "feet", "boots" -> listOf(EquipmentSlot.FEET)
+            "off_hand", "offhand" -> listOf(EquipmentSlot.OFF_HAND)
+            "main_hand", "mainhand", "hand" -> listOf(EquipmentSlot.HAND)
+            "any_hand", "hands" -> listOf(EquipmentSlot.HAND, EquipmentSlot.OFF_HAND)
+            "armor" -> listOf(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)
+            else -> emptyList()
+        }
+        return preferred + EquipmentSlot.values().filter { it !in preferred }
+    }
+
+    /** 去重键: 属性 + 修饰符身份(命名空间|键|数值) + 计算方式 + 槽位组 */
+    private fun dedupeKey(attribute: Attribute, modifier: AttributeModifier): String {
+        val group: EquipmentSlotGroup? = runCatching { modifier.slotGroup }.getOrNull()
+        val slot: String = if (group != null) group.toString() else runCatching {
+            @Suppress("DEPRECATION")
+            val legacy: EquipmentSlot? = modifier.slot
+            legacy?.name
+        }.getOrNull() ?: "?"
+        return "${attribute.key}|${describe(modifier) ?: modifier.hashCode()}|${modifier.operation}|$slot"
     }
 }

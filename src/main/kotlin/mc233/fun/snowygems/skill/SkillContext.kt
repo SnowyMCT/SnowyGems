@@ -23,7 +23,14 @@ data class SkillContext(
     val hitLocation: Location? = null,
     val budget: SkillBudget = SkillBudget(),
     val depth: Int = 0,
-    val generation: Long = SkillRuntime.generation
+    val generation: Long = SkillRuntime.generation,
+    /**
+     * 本次技能读到的物品来自哪个槽位(mainhand/offhand/head/chest/legs/feet),
+     * null 表示没有对应的在线槽位(例如发射物命中时用的是射出瞬间取下的快照).
+     * 技能改动物品后必须写回这个槽位, 不能无脑写主手 —— 否则副手/护甲触发的技能会把
+     * 主手物品覆盖掉并把副手物品复制一份.
+     */
+    val sourceSlot: String? = "mainhand"
 ) {
 
     val requiresEntity: Boolean
